@@ -1,182 +1,186 @@
 use std::{fmt::Display, io, path::Path};
 
 use crate::{
-    Branch, Branchlet, DotPath,
-    branch::{BranchToBytesError, LoadBranchError},
-    dot_path::{BranchTarget, PositionedRoot, TargetTypeTrait, TrueRoot},
+	Branch, Branchlet, DotPath,
+	branch::{BranchToBytesError, LoadBranchError},
+	dot_path::{BranchTarget, PositionedRoot, TargetTypeTrait, TrueRoot},
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct TrueRootSheet {
-    pub root: Branch,
+	pub root: Branch,
 }
 
 impl TrueRootSheet {
-    pub fn is_true_dot_path_valid<TargetType: TargetTypeTrait>(
-        &self,
-        true_dot_path: &DotPath<TrueRoot, TargetType>,
-    ) -> bool {
-        let mut current = &self.root;
+	pub fn is_true_dot_path_valid<TargetType: TargetTypeTrait>(
+		&self,
+		true_dot_path: &DotPath<TrueRoot, TargetType>,
+	) -> bool {
+		let mut current = &self.root;
 
-        let mut iter = <Vec<std::string::String> as Clone>::clone(&true_dot_path.path).into_iter();
-        while let Some(b) = iter.next() {
-            if let Some(Branchlet::Branch(beep)) = current.stuff.get(&b) {
-                current = beep;
-            } else {
-                return false;
-            }
-        }
+		let mut iter = <Vec<std::string::String> as Clone>::clone(&true_dot_path.path).into_iter();
+		while let Some(b) = iter.next() {
+			if let Some(Branchlet::Branch(beep)) = current.stuff.get(&b) {
+				current = beep;
+			} else {
+				return false;
+			}
+		}
 
-        if let Some(data_target) = true_dot_path.target.data() {
-            let data_name = &data_target.data_name;
-            if let Some(Branchlet::Value(_)) = current.stuff.get(data_name) {
-                return true;
-            } else {
-                return false;
-            }
-        }
+		if let Some(data_target) = true_dot_path.target.data() {
+			let data_name = &data_target.data_name;
+			if let Some(Branchlet::Value(_)) = current.stuff.get(data_name) {
+				return true;
+			} else {
+				return false;
+			}
+		}
 
-        true
-    }
+		true
+	}
 
-    pub fn get_branch(&self, path: &DotPath<TrueRoot, BranchTarget>) -> Result<&Branch, ()> {
-        if !self.is_true_dot_path_valid(path) {
-            return Err(());
-        }
+	pub fn get_branch(&self, path: &DotPath<TrueRoot, BranchTarget>) -> Result<&Branch, ()> {
+		if !self.is_true_dot_path_valid(path) {
+			return Err(());
+		}
 
-        let mut current = &self.root;
+		let mut current = &self.root;
 
-        let mut iter = (&path.path).into_iter();
-        while let Some(b) = iter.next() {
-            if let Some(Branchlet::Branch(beep)) = current.stuff.get(b) {
-                current = beep;
-            } else {
-                return Err(());
-            }
-        }
+		let mut iter = (&path.path).into_iter();
+		while let Some(b) = iter.next() {
+			if let Some(Branchlet::Branch(beep)) = current.stuff.get(b) {
+				current = beep;
+			} else {
+				return Err(());
+			}
+		}
 
-        Ok(current)
-    }
+		Ok(current)
+	}
 
-    pub fn get_branch_mut(
-        &mut self,
-        path: &DotPath<TrueRoot, BranchTarget>,
-    ) -> Result<&mut Branch, ()> {
-        if !self.is_true_dot_path_valid(path) {
-            return Err(());
-        }
+	pub fn get_branch_mut(
+		&mut self,
+		path: &DotPath<TrueRoot, BranchTarget>,
+	) -> Result<&mut Branch, ()> {
+		if !self.is_true_dot_path_valid(path) {
+			return Err(());
+		}
 
-        let mut current = &mut self.root;
+		let mut current = &mut self.root;
 
-        let mut iter = (&path.path).into_iter();
-        while let Some(b) = iter.next() {
-            if let Some(Branchlet::Branch(beep)) = current.stuff.get_mut(b) {
-                current = beep;
-            } else {
-                return Err(());
-            }
-        }
+		let mut iter = (&path.path).into_iter();
+		while let Some(b) = iter.next() {
+			if let Some(Branchlet::Branch(beep)) = current.stuff.get_mut(b) {
+				current = beep;
+			} else {
+				return Err(());
+			}
+		}
 
-        Ok(current)
-    }
+		Ok(current)
+	}
 
-    #[allow(unused_variables)]
-    pub fn truly_root_dotpath<TargetType: TargetTypeTrait>(
-        &self,
-        positioned_dotpath: &DotPath<PositionedRoot, TargetType>,
-        position: &DotPath<TrueRoot, BranchTarget>,
-    ) -> Result<DotPath<TrueRoot, TargetType>, TrulyRootDotpathError> {
-        if !self.is_true_dot_path_valid(position) {
-            return Err(TrulyRootDotpathError::InvalidTrueRootError);
-        }
+	#[allow(unused_variables)]
+	pub fn truly_root_dotpath<TargetType: TargetTypeTrait>(
+		&self,
+		positioned_dotpath: &DotPath<PositionedRoot, TargetType>,
+		position: &DotPath<TrueRoot, BranchTarget>,
+	) -> Result<DotPath<TrueRoot, TargetType>, TrulyRootDotpathError> {
+		if !self.is_true_dot_path_valid(position) {
+			return Err(TrulyRootDotpathError::InvalidTrueRootError);
+		}
 
-        let origin_path = match &positioned_dotpath.root.origin {
-            crate::dot_path::PositionedRootOrigin::Local => position.clone(),
-            crate::dot_path::PositionedRootOrigin::Defined(root_name) => {
-                let mut working_origin_path = position.clone();
-                loop {
-                    let working_branch = self
-                        .get_branch(&working_origin_path)
-                        .map_err(|_| TrulyRootDotpathError::ProblematicProblemHasHappend)?;
+		let origin_path = match &positioned_dotpath.root.origin {
+			crate::dot_path::PositionedRootOrigin::Local => position.clone(),
+			crate::dot_path::PositionedRootOrigin::Defined(root_name) => {
+				let mut working_origin_path = position.clone();
+				loop {
+					let working_branch = self
+						.get_branch(&working_origin_path)
+						.map_err(|_| TrulyRootDotpathError::ProblematicProblemHasHappend)?;
 
-                    // The root name is either the defined root name or just the branch name.
-                    let working_root_name = if let Some(beep) = &working_branch.root_name {
-                        beep
-                    } else {
-                        working_origin_path
-                            .path
-                            .last()
-                            .ok_or(TrulyRootDotpathError::NoDefinedRoot)?
-                    };
+					// The root name is either the defined root name or just the branch name.
+					let working_root_name = if let Some(beep) = &working_branch.root_name {
+						beep
+					} else {
+						working_origin_path
+							.path
+							.last()
+							.ok_or(TrulyRootDotpathError::NoDefinedRoot)?
+					};
 
-                    if working_root_name == root_name {
-                        break;
-                    }
+					if working_root_name == root_name {
+						break;
+					}
 
-                    let _ = working_origin_path.path.pop();
-                }
+					let _ = working_origin_path.path.pop();
+				}
 
-                working_origin_path
-            }
-        };
+				working_origin_path
+			}
+		};
 
-        let mut new_path = Vec::new();
-        new_path.extend(origin_path.path.clone());
-        new_path.extend(positioned_dotpath.path.clone());
+		let mut new_path = Vec::new();
+		new_path.extend(origin_path.path.clone());
+		new_path.extend(positioned_dotpath.path.clone());
 
-        let beep = DotPath::<TrueRoot, TargetType> {
-            path: new_path,
-            root: TrueRoot,
-            target: positioned_dotpath.target.clone(),
-        };
+		let beep = DotPath::<TrueRoot, TargetType> {
+			path: new_path,
+			root: TrueRoot,
+			target: positioned_dotpath.target.clone(),
+		};
 
-        if !self.is_true_dot_path_valid(&beep) {
-            return Err(TrulyRootDotpathError::InvalidTrueRootError);
-        }
+		if !self.is_true_dot_path_valid(&beep) {
+			return Err(TrulyRootDotpathError::InvalidTrueRootError);
+		}
 
-        Ok(beep)
-    }
+		Ok(beep)
+	}
 
-    // Just some shortcuts to save and load the root branch.
-    pub fn to_bytes(&self) -> Vec<u8> {
-        self.root.to_bytes()
-    }
+	pub fn add_branch(&self, path: DotPath<TrueRoot, BranchTarget>) {
+		todo!()
+	}
 
-    pub fn from_bytes(b: &[u8]) -> Result<Self, BranchToBytesError> {
-        Ok(Self {
-            root: Branch::from_bytes(b)?,
-        })
-    }
+	// Just some shortcuts to save and load the root branch.
+	pub fn to_bytes(&self) -> Vec<u8> {
+		self.root.to_bytes()
+	}
 
-    pub fn save<P: AsRef<Path>>(&self, path: P) -> io::Result<()> {
-        self.root.save(path)
-    }
+	pub fn from_bytes(b: &[u8]) -> Result<Self, BranchToBytesError> {
+		Ok(Self {
+			root: Branch::from_bytes(b)?,
+		})
+	}
 
-    pub fn load<P: AsRef<Path>>(path: P) -> Result<Self, LoadBranchError> {
-        Ok(Self {
-            root: Branch::load(path)?,
-        })
-    }
+	pub fn save<P: AsRef<Path>>(&self, path: P) -> io::Result<()> {
+		self.root.save(path)
+	}
+
+	pub fn load<P: AsRef<Path>>(path: P) -> Result<Self, LoadBranchError> {
+		Ok(Self {
+			root: Branch::load(path)?,
+		})
+	}
 }
 
 #[derive(Debug, Error)]
 pub enum TrulyRootDotpathError {
-    #[error("That true root can not be found.")]
-    InvalidTrueRootError,
+	#[error("That true root can not be found.")]
+	InvalidTrueRootError,
 
-    #[error(
-        "Even though a check has happened a pretty bad error has happened. Something is very wrong."
-    )]
-    ProblematicProblemHasHappend,
+	#[error(
+		"Even though a check has happened a pretty bad error has happened. Something is very wrong."
+	)]
+	ProblematicProblemHasHappend,
 
-    #[error("Wasn't able to find the defined root.")]
-    NoDefinedRoot,
+	#[error("Wasn't able to find the defined root.")]
+	NoDefinedRoot,
 }
 
 impl Display for TrueRootSheet {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.root.fmt(f)
-    }
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		self.root.fmt(f)
+	}
 }
